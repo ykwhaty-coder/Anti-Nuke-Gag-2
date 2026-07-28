@@ -103,6 +103,8 @@ async def botautostop(interaction: discord.Interaction, channel: str):
     else:
         await interaction.response.send_message(f"❌ No active automation loop found matching Channel ID: {channel}", ephemeral=True)
 
-BOT_TOKEN = os.getenv("MTUzMTQ3ODc5MTc4MjkyNDM2OA.Gu6xkj.u9iRf6jwKyYZ64TM0UB5A3HJTqyyQf_53g9p5U")
+keep_alive()
+BOT_TOKEN = "MTUzMTQ3ODc5MTc4MjkyNDM2OA.GMXqkA.gc-FWez_RSDk5XjQVQ76Sg2-SksM279Sdzzv1o"
 bot.run(BOT_TOKEN)
+
 
