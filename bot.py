@@ -1,0 +1,108 @@
+import discord
+from discord import app_commands
+import requests
+import asyncio
+import os
+
+# REQUIRED ROLE NAME: Change this to the exact name of the role you want to allow
+ALLOWED_ROLE_NAME = "Voucher" 
+
+class MyBot(discord.Client):
+    def __init__(self):
+        # We set intents to default to avoid the bot trying to read missing server data
+        super().__init__(intents=discord.Intents.default())
+        self.tree = app_commands.CommandTree(self)
+        self.active_loops = {} 
+
+    async def on_ready(self):
+        await self.tree.sync()
+        print(f"Logged in as {self.user} and Slash Commands synced globally!")
+
+bot = MyBot()
+
+def has_permission(interaction: discord.Interaction) -> bool:
+    if interaction.user.guild_permissions.administrator:
+        return True
+    user_roles = [role.name for role in interaction.user.roles]
+    if ALLOWED_ROLE_NAME in user_roles:
+        return True
+    return False
+
+# 1. THE START COMMAND (/botauto)
+@bot.tree.command(name="botauto", description="Starts a custom user-token automated message loop.")
+@app_commands.describe(
+    message="The text message you want to send",
+    token="The personal Discord user account token to send the message",
+    channel="The target Channel ID string",
+    number="The loop interval delay in SECONDS"
+)
+async def botauto(interaction: discord.Interaction, message: str, token: str, channel: str, number: int):
+    if not has_permission(interaction):
+        await interaction.response.send_message(f"❌ You do not have permission to use this bot.", ephemeral=True)
+        return
+
+    if number < 1:
+        await interaction.response.send_message("❌ Interval number must be at least 1 second.", ephemeral=True)
+        return
+
+    if channel in bot.active_loops:
+        await interaction.response.send_message(f"⚠️ A background loop is already actively running in channel {channel}.", ephemeral=True)
+        return
+
+    # Acknowledge immediately so the bot doesn't time out
+    await interaction.response.send_message(
+        f"✅ Remote loop initialized! Your user profile will text channel {channel} every {number} seconds.", 
+        ephemeral=True
+    )
+    
+    # Direct API request URL bypassing the bot's server list entirely
+    url = f"https://discord.com{channel}/messages"
+    headers = {
+        "Authorization": token,
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "content": message
+    }
+
+    async def loop_task():
+        try:
+            while True:
+                loop = asyncio.get_event_loop()
+                response = await loop.run_in_executor(
+                    None, 
+                    lambda: requests.post(url, json=payload, headers=headers)
+                )
+                
+                if response.status_code == 200:
+                    print(f"Successfully broadcasted to remote channel {channel}")
+                else:
+                    print(f"Request failed for remote channel {channel}: Status {response.status_code} - {response.text}")
+                
+                await asyncio.sleep(number)
+        except asyncio.CancelledError:
+            print(f"Background task cleanup: Loop for channel {channel} successfully destroyed.")
+
+    task = bot.loop.create_task(loop_task())
+    bot.active_loops[channel] = task
+
+# 2. THE STOP COMMAND (/botautostop)
+@bot.tree.command(name="botautostop", description="Stops an active automated loop running in a specific channel.")
+@app_commands.describe(
+    channel="The target Channel ID string of the loop you want to terminate"
+)
+async def botautostop(interaction: discord.Interaction, channel: str):
+    if not has_permission(interaction):
+        await interaction.response.send_message(f"❌ You do not have permission to use this bot.", ephemeral=True)
+        return
+
+    if channel in bot.active_loops:
+        task = bot.active_loops.pop(channel)
+        task.cancel()
+        await interaction.response.send_message(f"🛑 Successfully terminated and cleared the remote loop running in channel {channel}!", ephemeral=True)
+    else:
+        await interaction.response.send_message(f"❌ No active automation loop found matching Channel ID: {channel}", ephemeral=True)
+
+BOT_TOKEN = os.getenv("MTUzMTQ3ODc5MTc4MjkyNDM2OA.Gu6xkj.u9iRf6jwKyYZ64TM0UB5A3HJTqyyQf_53g9p5U")
+bot.run(BOT_TOKEN)
+
