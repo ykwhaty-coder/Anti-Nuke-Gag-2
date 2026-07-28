@@ -3,13 +3,28 @@ from discord import app_commands
 import requests
 import asyncio
 import os
+from flask import Flask
+from threading import Thread
 
 # REQUIRED ROLE NAME: Change this to the exact name of the role you want to allow
 ALLOWED_ROLE_NAME = "Voucher" 
 
+# Create a small background Flask web server to satisfy Render's free tier requirements
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "Bot is alive!"
+
+def run_web_server():
+    app.run(host='0.0.0.0', port=10000)
+
+def keep_alive():
+    t = Thread(target=run_web_server)
+    t.start()
+
 class MyBot(discord.Client):
     def __init__(self):
-        # We set intents to default to avoid the bot trying to read missing server data
         super().__init__(intents=discord.Intents.default())
         self.tree = app_commands.CommandTree(self)
         self.active_loops = {} 
@@ -49,13 +64,11 @@ async def botauto(interaction: discord.Interaction, message: str, token: str, ch
         await interaction.response.send_message(f"⚠️ A background loop is already actively running in channel {channel}.", ephemeral=True)
         return
 
-    # Acknowledge immediately so the bot doesn't time out
     await interaction.response.send_message(
         f"✅ Remote loop initialized! Your user profile will text channel {channel} every {number} seconds.", 
         ephemeral=True
     )
     
-    # Direct API request URL bypassing the bot's server list entirely
     url = f"https://discord.com{channel}/messages"
     headers = {
         "Authorization": token,
@@ -77,7 +90,7 @@ async def botauto(interaction: discord.Interaction, message: str, token: str, ch
                 if response.status_code == 200:
                     print(f"Successfully broadcasted to remote channel {channel}")
                 else:
-                    print(f"Request failed for remote channel {channel}: Status {response.status_code} - {response.text}")
+                    print(f"Request failed for remote channel {channel}: Status {response.status_code}")
                 
                 await asyncio.sleep(number)
         except asyncio.CancelledError:
@@ -103,8 +116,7 @@ async def botautostop(interaction: discord.Interaction, channel: str):
     else:
         await interaction.response.send_message(f"❌ No active automation loop found matching Channel ID: {channel}", ephemeral=True)
 
+# Start the web server and connect the bot using your static token string
 keep_alive()
-BOT_TOKEN = "MTUzMTQ3ODc5MTc4MjkyNDM2OA.GMXqkA.gc-FWez_RSDk5XjQVQ76Sg2-SksM279Sdzzv1o"
+BOT_TOKEN = "MTUzMTQ3ODc5MTc4MjkyNDM2OA.GvRHLx.RzPUPeGDe-4Mr6MpF5gimnCysPtPUK8Wcr-4vU"
 bot.run(BOT_TOKEN)
-
-
